@@ -1,0 +1,46 @@
+{
+ "protocol": 1,
+ "project": "lemmes",
+ "repo": "biaphotoparis/lemmesBee",
+ "branch": "hive",
+ "published": "main",
+ "paused": true,
+ "tasks": "hive/tasks.jsonl",
+ "check": "",
+ "protected": [
+  "bee/**",
+  ".github/**",
+  "README.md",
+  "LICENSE",
+  ".gitignore",
+  ".gitattributes"
+ ],
+ "backoff_hours": 0,
+ "deal_hours": 3,
+ "members": {
+  "only": [
+   344129072
+  ],
+  "deals_per_day": 50,
+  "min_account_age_days": 0,
+  "all_trusted": true
+ },
+ "models": [
+  "claude-fable-5-2",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-haiku-5-5"
+ ],
+ "limits": {
+  "files": 1,
+  "file_bytes": 65536
+ },
+ "cutter": {
+  "open": 8,
+  "changes": 10
+ },
+ "judge": {
+  "kind": "proof",
+  "timeout_seconds": 600
+ }
+}

@@ -1,0 +1,89 @@
+# The judge's side of the statements, on each pull request and each push to the two branches: the statements compiled and
+# gated in the hive's proof judge image (no network for the gate), every statement of the manifest a theorem whose body is
+# left open, with its stub in Proofs/; then the question the hive's judge asks of the tip itself, for the manifest's first
+# statement (its stub is refused: the tip fails the task, as it must). No proof is judged here.
+#
+# The judge is Bee-ruche/hive's, at the commit .github/workflows/hive.yml runs: move both together (the check fails when
+# they differ). This workflow holds no secret and reads only. It runs the pull request's own copy of itself: it tells
+# mistakes, it does not guard against a pull request that changes it (who merges reads that).
+name: Judge check
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - hive
+permissions:
+  contents: read
+concurrency:
+  group: judge-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  statements:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: Bee-ruche/hive
+          ref: "31529c93787433be297c5f7ab23006d5d0e8d0fb"
+          path: protocol
+          persist-credentials: false
+      - name: The judge is the one the project's run names
+        run: |
+          set -euo pipefail
+          judged="$(git -C protocol rev-parse HEAD)"
+          runs="$(sed -n 's|^ *uses: Bee-ruche/hive/\.github/workflows/run\.yml@\([0-9a-f]\{40\}\)$|\1|p' project/.github/workflows/hive.yml)"
+          next="$(sed -n 's|^ *uses: Bee-ruche/hive/\.github/workflows/next\.yml@\([0-9a-f]\{40\}\)$|\1|p' project/.github/workflows/hive.yml)"
+          echo "this check judges with Bee-ruche/hive at $judged; hive.yml runs $runs, and asks for the next run at $next"
+          if [ "$judged" != "$runs" ] || [ "$judged" != "$next" ]; then
+            echo "::error::move this workflow's judge and both of hive.yml's commits together"
+            exit 1
+          fi
+      - name: The sandbox's checker is the judge's, at that commit
+        run: |
+          set -euo pipefail
+          dockerfile="$GITHUB_WORKSPACE/project/bee/sandbox/Dockerfile"
+          judged="$(git -C protocol rev-parse HEAD)"
+          grep -qF "raw.githubusercontent.com/Bee-ruche/hive/$judged/tools/judge/proof" "$dockerfile"
+          cd protocol/tools/judge/proof
+          for f in checker/Compile.lean checker/Verify.lean checker/lakefile.lean allowed-kinds.txt; do
+            grep -qF "$(sha256sum "$f" | cut -d' ' -f1)  $f" "$dockerfile"
+          done
+          echo "the sandbox takes the judge's own checker, held to its digests"
+      - name: The tip, written out without its repository (the judge refuses a tree that is one)
+        run: |
+          set -euo pipefail
+          mkdir tip
+          git -C project archive HEAD > tip.tar
+          tar -x -C tip -f tip.tar
+      - name: The judge's image (with network; the hive's own Dockerfile, nothing of the project)
+        run: |
+          set -euo pipefail
+          python3 -B protocol/tools/judge/proof.py --tip "$GITHUB_WORKSPACE/tip" --image-only
+      - name: The statements through the hive's gate, in the judge's image without network
+        run: |
+          set -euo pipefail
+          python3 -B protocol/tools/judge/proof.py --tip "$GITHUB_WORKSPACE/tip" --statements-gate --json gate.json
+          cat gate.json
+          names="$(python3 -I -B -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["statements"]))' tip/bee/proof/project.json)"
+          test -n "$names"
+          for n in $names; do
+            test -f "tip/Proofs/$n.lean"
+          done
+          echo "every statement of the manifest has its stub"
+      - name: The tip itself, for the manifest's first statement (its stub is refused: the tip fails the task)
+        run: |
+          set -euo pipefail
+          first="$(python3 -I -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["statements"][0])' tip/bee/proof/project.json)"
+          python3 -B protocol/tools/judge/proof.py --tip "$GITHUB_WORKSPACE/tip" --tip-itself \
+            --task-file "Proofs/$first.lean" --budget 780 --json report.json
+          cat report.json
