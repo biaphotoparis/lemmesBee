@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  statements:
+  judge:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -80,7 +80,7 @@ jobs:
             test -f "tip/Proofs/$n.lean"
           done
           echo "every statement of the manifest has its stub"
-      - name: The tip itself, for the manifest's first statement (its stub is refused: the tip fails the task)
+      - name: "The tip itself, for the manifest's first statement (its stub is refused, so the tip fails the task)"
         run: |
           set -euo pipefail
           first="$(python3 -I -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["statements"][0])' tip/bee/proof/project.json)"
